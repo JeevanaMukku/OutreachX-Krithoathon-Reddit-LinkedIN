@@ -15,7 +15,7 @@ const store = {
 function setLeads(newLeads) {
   // Add leads that do not already exist to prevent duplicates
   const existingIds = new Set(store.allLeads.map(l => l.id));
-  
+
   newLeads.forEach(lead => {
     if (!existingIds.has(lead.id)) {
       lead.status = "new";
@@ -50,14 +50,13 @@ function moveToDraft(id, draftMessage) {
   return true;
 }
 
-function moveToContacted(id, sentMessage, approach) {
+function moveToContacted(id, sentMessage) {
   const lead = store.allLeads.find((l) => l.id === id);
   if (!lead) return false;
 
   if (sentMessage) lead.sentMessage = sentMessage;
-  if (approach) lead.approach = approach;
   lead.contactedAt = new Date().toISOString();
-  
+
   // Simulate ~20% reply rate
   if (Math.random() < 0.2) {
     lead.status = "replied";
@@ -86,7 +85,7 @@ function getSearchMeta() {
 
 function getStats() {
   const totalLeads = store.allLeads.length;
-  
+
   const messagesSent = store.allLeads.filter(l => l.status === 'contacted' || l.status === 'replied').length;
   const repliesReceived = store.allLeads.filter(l => l.status === 'replied').length;
 

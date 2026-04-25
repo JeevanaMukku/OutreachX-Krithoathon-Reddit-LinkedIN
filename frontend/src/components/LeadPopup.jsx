@@ -39,7 +39,7 @@ export default function LeadPopup({ lead, onClose, onDraft, onSend, onDissolve }
   const [refining, setRefining] = useState(false)
   const [draftStatus, setDraftStatus] = useState('')
   const [sendStatus, setSendStatus] = useState('')
-  const [activeTab, setActiveTab] = useState('info') // info | why | approach | message
+  const [activeTab, setActiveTab] = useState('info') // info | why | message
   const [copied, setCopied] = useState(false)
   const [confirmDissolve, setConfirmDissolve] = useState(false)
 
@@ -51,8 +51,14 @@ export default function LeadPopup({ lead, onClose, onDraft, onSend, onDissolve }
   }, [lead.id])
 
   async function handleGenerate(instruction = '', existingMessage = '') {
-    if (instruction) setRefining(true)
-    else setGenerating(true)
+    if (instruction) {
+      setRefining(true)
+      // Clear current message to show loading
+      setAiData(prev => ({ ...prev, message: '' }))
+    } else {
+      setGenerating(true)
+      setAiData(null)
+    }
 
     try {
       const res = await api.generate({
@@ -67,6 +73,7 @@ export default function LeadPopup({ lead, onClose, onDraft, onSend, onDissolve }
       setActiveTab('message')
     } catch (err) {
       console.error('Generate error:', err)
+      setAiData({ success: false, error: err.message })
     } finally {
       setGenerating(false)
       setRefining(false)
@@ -86,11 +93,6 @@ export default function LeadPopup({ lead, onClose, onDraft, onSend, onDissolve }
 
   async function handleSend() {
     const messageToSend = aiData?.message || lead.draftMessage;
-    // Extract the approach: if it's a string from aiData, use it; if object, stringify it; else fallback to lead.approach
-    const approachToSave = aiData?.approach 
-      ? (typeof aiData.approach === 'string' ? aiData.approach : JSON.stringify(aiData.approach))
-      : lead.approach;
-
     if (!messageToSend) {
       setSendStatus('Cannot send empty message');
       setTimeout(() => setSendStatus(''), 2000);
@@ -98,7 +100,7 @@ export default function LeadPopup({ lead, onClose, onDraft, onSend, onDissolve }
     }
     setSendStatus('Sending message...')
     try {
-      await onSend(lead.id, messageToSend, approachToSave)
+      await onSend(lead.id, messageToSend)
       setSendStatus('Sent ✓')
       setTimeout(() => {
         setSendStatus('')
@@ -121,31 +123,28 @@ export default function LeadPopup({ lead, onClose, onDraft, onSend, onDissolve }
   }
 
   function handleCopy() {
-    if (aiData?.message) {
-      navigator.clipboard.writeText(aiData.message)
+    const messageToCopy = aiData?.message || lead.draftMessage;
+    if (messageToCopy) {
+      navigator.clipboard.writeText(messageToCopy)
       setCopied(true)
       setTimeout(() => setCopied(false), 2000)
     }
   }
 
+  function handleMessageChange(e) {
+    setAiData(prev => ({ ...prev, message: e.target.value }))
+  }
+
   const TABS = [
     { id: 'info',     label: 'Lead Info' },
     { id: 'why',      label: 'Why This Lead' },
-    { id: 'approach', label: 'Approach' },
     { id: 'message',  label: 'AI Message' },
   ]
 
   // Actionability logic
   const canTakeAction = !lead.status || lead.status === 'new' || lead.status === 'draft'
 
-  let parsedApproach = aiData?.approach || lead.approach;
-  if (typeof parsedApproach === 'string') {
-    try {
-      parsedApproach = JSON.parse(parsedApproach);
-    } catch (e) {
-      // It's a plain string, leave it as is
-    }
-  }
+
 
   return (
     <>
@@ -204,7 +203,32 @@ export default function LeadPopup({ lead, onClose, onDraft, onSend, onDissolve }
           {/* ── TAB: Lead Info ─────────────────────────────── */}
           {activeTab === 'info' && (
             <div className="flex flex-col gap-4 animate-fade-in">
-              <Section title="Full Post Content">
+              {lead.platform === 'LinkedIn' && (
+                <div className="grid grid-cols-2 gap-3">
+                  <Section title="Role">
+                    <div className="mono-card p-3 text-xs font-semibold text-mono-600">
+                      {lead.role || 'N/A'}
+                    </div>
+                  </Section>
+                  <Section title="Company">
+                    <div className="mono-card p-3 text-xs font-semibold text-mono-600">
+                      {lead.company || 'N/A'}
+                    </div>
+                  </Section>
+                  <div className="col-span-2">
+                    <a 
+                      href={lead.linkedin_url} 
+                      target="_blank" 
+                      rel="noopener noreferrer"
+                      className="btn-ghost w-full flex items-center justify-center gap-2 text-blue-600 hover:text-blue-700"
+                    >
+                      <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M19 0h-14c-2.761 0-5 2.239-5 5v14c0 2.761 2.239 5 5 5h14c2.762 0 5-2.239 5-5v-14c0-2.761-2.238-5-5-5zm-11 19h-3v-11h3v11zm-1.5-12.268c-.966 0-1.75-.79-1.75-1.764s.784-1.764 1.75-1.764 1.75.79 1.75 1.764-.783 1.764-1.75 1.764zm13.5 12.268h-3v-5.604c0-3.368-4-3.113-4 0v5.604h-3v-11h3v1.765c1.396-2.586 7-2.777 7 2.476v6.759z"/></svg>
+                      View LinkedIn Profile
+                    </a>
+                  </div>
+                </div>
+              )}
+              <Section title={lead.platform === 'LinkedIn' ? "Profile Summary" : "Full Post Content"}>
                 <div className="mono-card p-4">
                   <p className="text-sm leading-relaxed whitespace-pre-wrap">
                     {lead.post_content}
@@ -250,50 +274,7 @@ export default function LeadPopup({ lead, onClose, onDraft, onSend, onDissolve }
             </div>
           )}
 
-          {/* ── TAB: Suggested Approach ────────────────────── */}
-          {activeTab === 'approach' && (
-            <div className="flex flex-col gap-4 animate-fade-in">
-              {parsedApproach ? (
-                typeof parsedApproach === 'string' ? (
-                  <Section title="Strategy">
-                    <div className="mono-card p-4 border-l-2 border-mono-500">
-                      <p className="text-sm leading-relaxed whitespace-pre-wrap">{parsedApproach}</p>
-                    </div>
-                  </Section>
-                ) : (
-                  <>
-                    <Section title="Pain Point">
-                      <div className="mono-card p-4 border-l-2 border-mono-600">
-                        <p className="text-sm">{parsedApproach.pain_point}</p>
-                      </div>
-                    </Section>
-                    <Section title="Pitch">
-                      <div className="mono-card p-4 border-l-2 border-mono-500">
-                        <p className="text-sm">{parsedApproach.pitch}</p>
-                      </div>
-                    </Section>
-                    <Section title="Recommended Tone">
-                      <div className="mono-card p-4 border-l-2 border-mono-400">
-                        <p className="text-sm">{parsedApproach.tone}</p>
-                      </div>
-                    </Section>
-                  </>
-                )
-              ) : generating ? (
-                <div className="flex flex-col gap-3">
-                  {[1,2,3].map(i => <div key={i} className="skeleton h-20 rounded-xl" />)}
-                </div>
-              ) : !canTakeAction ? (
-                <div className="mono-card p-4 text-center">
-                  <p className="text-sm text-mono-400">Approach not available.</p>
-                </div>
-              ) : (
-                <div className="mono-card p-4 text-center">
-                  <p className="text-sm text-mono-400">Analysis missing.</p>
-                </div>
-              )}
-            </div>
-          )}
+
 
           {/* ── TAB: AI Message ────────────────────────────── */}
           {activeTab === 'message' && (
@@ -331,10 +312,18 @@ export default function LeadPopup({ lead, onClose, onDraft, onSend, onDissolve }
                         {[1,2,3].map(i => <div key={i} className={`skeleton rounded-lg h-4 ${i === 3 ? 'w-1/2' : 'w-full'}`} />)}
                       </div>
                     ) : aiData?.message ? (
-                      <div className="relative mono-card p-4">
-                        <p className="text-sm leading-relaxed whitespace-pre-wrap">
-                          {aiData.message}
-                        </p>
+                      <div className="relative group">
+                        <textarea
+                          value={aiData.message}
+                          onChange={handleMessageChange}
+                          className="w-full min-h-[220px] p-5 bg-mono-700/30 border border-mono-600/40 rounded-xl text-sm leading-relaxed text-mono-100 focus:outline-none focus:border-mono-500/60 transition-colors resize-none font-sans"
+                          placeholder="Write your message here..."
+                        />
+                        {aiData.isFallback && (
+                          <div className="absolute top-2 left-4 px-2 py-0.5 bg-mono-600/80 text-[9px] font-bold uppercase tracking-widest text-mono-200 rounded">
+                            Fallback Mode
+                          </div>
+                        )}
                         <button
                           onClick={handleCopy}
                           className="absolute top-3 right-3 p-1.5 rounded-md hover:bg-mono-600/50 text-mono-400 hover:text-mono-200 transition-colors"
@@ -353,7 +342,7 @@ export default function LeadPopup({ lead, onClose, onDraft, onSend, onDissolve }
                       </div>
                     ) : (
                       <div className="mono-card p-4 text-center">
-                        <p className="text-sm text-mono-500">Message generation failed. Try again.</p>
+                        <p className="text-sm text-mono-500">{aiData?.error || "Message generation failed. Try again."}</p>
                         <button onClick={() => handleGenerate()} className="btn-primary mt-3 text-xs">Retry</button>
                       </div>
                     )}

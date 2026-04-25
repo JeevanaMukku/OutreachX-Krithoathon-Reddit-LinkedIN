@@ -15,13 +15,22 @@ export default function LeadCard({ lead, onClick }) {
       onClick={() => onClick(lead)}
       className="mono-card-hover p-3 flex flex-col gap-1 bg-gradient-to-br from-mono-200/50 to-mono-100/50 group animate-fade-in"
     >
-      {/* Line 1: Lead Name */}
-      <p className="text-[15px] font-bold text-mono-700 truncate">
-        u/{lead.lead_name}
-      </p>
+      {/* Line 1: Lead Name & Platform */}
+      <div className="flex items-center justify-between">
+        <p className="text-[15px] font-bold text-mono-700 truncate">
+          {lead.platform === 'Reddit' ? `u/${lead.lead_name}` : lead.lead_name}
+        </p>
+        <span className={`text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded ${
+          lead.platform === 'LinkedIn' 
+            ? 'bg-blue-100 text-blue-600' 
+            : 'bg-mono-300 text-mono-600'
+        }`}>
+          {lead.platform}
+        </span>
+      </div>
 
       {/* Line 2: Requirement (1 line max) */}
-      <p className="text-sm text-mono-500 truncate">
+      <p className="text-sm text-mono-500 truncate leading-relaxed">
         {requirement}
       </p>
 

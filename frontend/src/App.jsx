@@ -17,6 +17,7 @@ export default function App() {
     try {
       const data = await api.getBoard()
       setLeads(data.board)
+      return data
     } catch (err) {
       console.error(err)
     }
@@ -36,6 +37,7 @@ export default function App() {
     }
   }
 
+
   const loadProfile = useCallback(async () => {
     try {
       const data = await api.getProfile()
@@ -44,7 +46,11 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    fetchBoard()
+    fetchBoard().then(data => {
+      if (data && data.board.length === 0) {
+        handleScrape()
+      }
+    })
   }, [fetchBoard])
 
   useEffect(() => {
@@ -63,13 +69,13 @@ export default function App() {
     }
   }
 
-  const handleSend = async (leadId, message, approach) => {
+  const handleSend = async (leadId, message) => {
     // Optimistic immutable update
-    setLeads(prev => prev.map(l => l.id === leadId ? { ...l, status: 'contacted', sentMessage: message, approach: approach || l.approach } : l))
+    setLeads(prev => prev.map(l => l.id === leadId ? { ...l, status: 'contacted', sentMessage: message } : l))
     setSelectedLead(null)
     loadProfile()
     try {
-      await api.sendMessage(leadId, message, approach)
+      await api.sendMessage(leadId, message)
       fetchBoard() // Refresh board to capture randomized 'replies' simulation from backend
     } catch (err) {
       // Revert on failure
